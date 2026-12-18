@@ -4,7 +4,7 @@ on:
   workflow_call:
 
 env:
-  TOOL_VERSION: 2e1f99a23e10a6f7ab40230f9fb0230cb1692a7b
+  TOOL_VERSION: ae4ea92ebe8eca4c33267f74a4dcd3b147e35624
   DEBIAN_FRONTEND: "noninteractive"
 
 jobs:
