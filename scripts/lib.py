@@ -406,7 +406,7 @@ def convert_pseudo_instr(instr_name, operands, binary):
         o = operands.split(",")
         operands = o[1] + "," + o[0] + "," + o[2]
     elif instr_name == "csrr":
-        instr_name = "csrrw"
+        instr_name = "csrrs"
         operands = operands + ",zero"
     elif instr_name in ["csrw", "csrs", "csrc"]:
         instr_name = "csrr" + instr_name[3:]
