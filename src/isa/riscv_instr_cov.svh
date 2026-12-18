@@ -119,7 +119,7 @@
       return 1'b1;
     end else if ((instr_name inside {LH, LHU, SH}) && (mem_addr % 2 != 0)) begin
       return 1'b1;
-    end begin
+    end else begin
       return 1'b0;
     end
   endfunction

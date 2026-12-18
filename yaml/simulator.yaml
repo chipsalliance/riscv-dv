@@ -169,6 +169,7 @@
               -Wno-SELRANGE
               -Wno-ENUMVALUE
               -Wno-COVERIGN
+              -Wno-CONSTRAINTIGN
               -Wno-CASEINCOMPLETE
               -Wno-SYMRSVDWORD
               -Wno-UNSIGNED"
