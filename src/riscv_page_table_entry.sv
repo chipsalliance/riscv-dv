@@ -159,7 +159,9 @@ class riscv_page_table_entry#(satp_mode_t MODE = SV39) extends uvm_object;
     int pte_incr[4];
     int pte_per_table = 4096 / (XLEN/8);
     ppn0 = base_pa[12 +: PPN0_WIDTH];
-    ppn1 = base_pa[12 +  PPN0_WIDTH +: PPN1_WIDTH];
+    // A shift rather than a part-select: for SV32 the select would cover bits 33:22 of a 32-bit
+    // base_pa, and some simulators read a partially out-of-range select as all zeros.
+    ppn1 = base_pa >> (12 + PPN0_WIDTH);
     if(MODE == SV39) begin
       ppn2 = base_pa[12 + PPN0_WIDTH + PPN1_WIDTH +: PPN2_WIDTH];
     end else if (MODE == SV48) begin
