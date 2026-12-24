@@ -236,6 +236,11 @@ class riscv_rand_instr_stream extends riscv_instr_stream;
     end
     // Post-process the exclude_instr lists to handle adding ebreak instructions to the debug rom.
     if (is_in_debug) begin
+      // With +no_dret=0, a random DRET would leave the debug ROM without restoring the GPRs
+      // pushed on entry.
+      if (!cfg.no_dret) begin
+        exclude_instr = {exclude_instr, DRET};
+      end
       if (!cfg.no_ebreak && !cfg.enable_ebreak_in_debug_rom) begin
         exclude_instr = {exclude_instr, EBREAK, C_EBREAK};
       end
