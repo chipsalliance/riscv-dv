@@ -59,11 +59,13 @@ class riscv_load_store_base_instr_stream(riscv_mem_access_stream):
         with vsc.if_then(self.use_sp_as_rs1 == 1):
             self.rs1_reg == riscv_reg_t.SP
 
-    # TODO Getting pyvsc error -- > rs1 has not been build yet
-    '''@vsc.constraint
+    @vsc.constraint
     def rs1_c(self):
-        self.rs1_reg.not_inside(vsc.rangelist(cfg.reserved_regs,
-                                              self.reserved_rd, riscv_reg_t.ZERO))'''
+        self.rs1_reg != riscv_reg_t.ZERO
+        with vsc.foreach(cfg.reserved_regs, idx = True) as i:
+            self.rs1_reg != cfg.reserved_regs[i]
+        with vsc.foreach(self.reserved_rd, idx = True) as i:
+            self.rs1_reg != self.reserved_rd[i]
 
     @vsc.constraint
     def addr_c(self):
@@ -83,17 +85,18 @@ class riscv_load_store_base_instr_stream(riscv_mem_access_stream):
         self.addr = [0] * self.num_load_store
         for i in range(self.num_load_store):
             try:
-                if self.locality == locality_e.NARROW:
-                    offset_ = random.randrange(-16, 16)
-                elif self.locality == locality_e.HIGH:
-                    offset_ = random.randrange(-64, 64)
-                elif self.locality == locality_e.MEDIUM:
-                    offset_ = random.randrange(-256, 256)
-                elif self.locality == locality_e.SPARSE:
-                    offset_ = random.randrange(-2048, 2047)
-                var1 = self.base + offset_ - 1
-                var2 = self.base + offset_ + 1
-                addr_ = random.randrange(var1, var2)
+                while True:
+                    if self.locality == locality_e.NARROW:
+                        offset_ = random.randrange(-16, 16)
+                    elif self.locality == locality_e.HIGH:
+                        offset_ = random.randrange(-64, 64)
+                    elif self.locality == locality_e.MEDIUM:
+                        offset_ = random.randrange(-256, 256)
+                    elif self.locality == locality_e.SPARSE:
+                        offset_ = random.randrange(-2048, 2047)
+                    addr_ = int(self.base) + offset_
+                    if 0 <= addr_ < int(self.max_load_store_offset):
+                        break
             except Exception:
                 logging.critical("Cannot randomize load/store offset")
                 sys.exit(1)
@@ -102,7 +105,7 @@ class riscv_load_store_base_instr_stream(riscv_mem_access_stream):
 
     def pre_randomize(self):
         super().pre_randomize()
-        if(riscv_reg_t.SP in [cfg.reserved_regs, self.reserved_rd]):
+        if riscv_reg_t.SP in cfg.reserved_regs or riscv_reg_t.SP in self.reserved_rd:
             self.use_sp_as_rs1 = 0
             with vsc.raw_mode():
                 self.use_sp_as_rs1.rand_mode = False
@@ -120,7 +123,6 @@ class riscv_load_store_base_instr_stream(riscv_mem_access_stream):
 
     # Generate each load/store instruction
     def gen_load_store_instr(self):
-        allowed_instr = []
         enable_compressed_load_store = 0
         self.randomize_avail_regs()
         if ((self.rs1_reg in [riscv_reg_t.S0, riscv_reg_t.S1, riscv_reg_t.A0, riscv_reg_t.A1,
@@ -128,6 +130,7 @@ class riscv_load_store_base_instr_stream(riscv_mem_access_stream):
                               riscv_reg_t.SP]) and not(cfg.disable_compressed_instr)):
             enable_compressed_load_store = 1
         for i in range(len(self.addr)):
+            allowed_instr = []
             # Assign the allowed load/store instructions based on address alignment
             # This is done separately rather than a constraint to improve the randomization
             # performance
@@ -177,32 +180,32 @@ class riscv_load_store_base_instr_stream(riscv_mem_access_stream):
                                     (riscv_instr_group_t.RV32DC in rcs.supported_isa)):
                                 allowed_instr.extend(
                                     [riscv_instr_name_t.C_FLD, riscv_instr_name_t.C_FSD])
-                else:  # unalligned load/store
-                    allowed_instr.extend([riscv_instr_name_t.LW, riscv_instr_name_t.SW,
-                                          riscv_instr_name_t.LH, riscv_instr_name_t.LHU,
-                                          riscv_instr_name_t.SH])
-                    # Compressed load/store still needs to be alligned
-                    if (self.offset[i] in range(128) and (self.offset[i] % 4 == 0) and
-                        (riscv_instr_group_t.RV32C in rcs.supported_isa) and
+            else:  # unalligned load/store
+                allowed_instr.extend([riscv_instr_name_t.LW, riscv_instr_name_t.SW,
+                                      riscv_instr_name_t.LH, riscv_instr_name_t.LHU,
+                                      riscv_instr_name_t.SH])
+                # Compressed load/store still needs to be alligned
+                if (self.offset[i] in range(128) and (self.offset[i] % 4 == 0) and
+                    (riscv_instr_group_t.RV32C in rcs.supported_isa) and
+                        enable_compressed_load_store):
+                    if self.rs1_reg == riscv_reg_t.SP:
+                        allowed_instr.extend(
+                            [riscv_instr_name_t.C_LWSP, riscv_instr_name_t.C_SWSP])
+                    else:
+                        allowed_instr.extend(
+                            [riscv_instr_name_t.C_LW, riscv_instr_name_t.C_SW])
+                if rcs.XLEN >= 64:
+                    allowed_instr.extend(
+                        [riscv_instr_name_t.LWU, riscv_instr_name_t.LD, riscv_instr_name_t.SD])
+                    if (self.offset[i] in range(256) and (self.offset[i] % 8 == 0) and
+                        (riscv_instr_group_t.RV64C in rcs.supported_isa) and
                             enable_compressed_load_store):
                         if self.rs1_reg == riscv_reg_t.SP:
                             allowed_instr.extend(
                                 [riscv_instr_name_t.C_LWSP, riscv_instr_name_t.C_SWSP])
                         else:
                             allowed_instr.extend(
-                                [riscv_instr_name_t.C_LW, riscv_instr_name_t.C_SW])
-                    if rcs.XLEN >= 64:
-                        allowed_instr.extend(
-                            [riscv_instr_name_t.LWU, riscv_instr_name_t.LD, riscv_instr_name_t.SD])
-                        if (self.offset[i] in range(256) and (self.offset[i] % 8 == 0) and
-                            (riscv_instr_group_t.RV64C in rcs.supported_isa) and
-                                enable_compressed_load_store):
-                            if self.rs1_reg == riscv_reg_t.SP:
-                                allowed_instr.extend(
-                                    [riscv_instr_name_t.C_LWSP, riscv_instr_name_t.C_SWSP])
-                            else:
-                                allowed_instr.extend(
-                                    [riscv_instr_name_t.C_LD, riscv_instr_name_t.C_SD])
+                                [riscv_instr_name_t.C_LD, riscv_instr_name_t.C_SD])
             instr = riscv_instr.get_load_store_instr(allowed_instr)
             instr.has_rs1 = 0
             instr.has_imm = 0
@@ -292,17 +295,18 @@ class riscv_load_store_hazard_instr_stream(riscv_load_store_base_instr_stream):
                 self.addr[i] = self.addr[i - 1]
             else:
                 try:
-                    if self.locality == locality_e.NARROW:
-                        offset_ = random.randrange(-16, 16)
-                    elif self.locality == locality_e.HIGH:
-                        offset_ = random.randrange(-64, 64)
-                    elif self.locality == locality_e.MEDIUM:
-                        offset_ = random.randrange(-256, 256)
-                    elif self.locality == locality_e.SPARSE:
-                        offset_ = random.randrange(-2048, 2047)
-                    var1 = self.base + offset_ - 1
-                    var2 = self.base + offset_ + 1
-                    addr_ = random.randrange(var1, var2)
+                    while True:
+                        if self.locality == locality_e.NARROW:
+                            offset_ = random.randrange(-16, 16)
+                        elif self.locality == locality_e.HIGH:
+                            offset_ = random.randrange(-64, 64)
+                        elif self.locality == locality_e.MEDIUM:
+                            offset_ = random.randrange(-256, 256)
+                        elif self.locality == locality_e.SPARSE:
+                            offset_ = random.randrange(-2048, 2047)
+                        addr_ = int(self.base) + offset_
+                        if 0 <= addr_ < int(self.max_load_store_offset):
+                            break
                 except Exception:
                     logging.critical("Cannot randomize load/store offset")
                     sys.exit(1)
